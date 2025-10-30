@@ -49,8 +49,16 @@ class OpenApiToCSharpConverter {
             
             // Generate C# classes
             const generatedFiles = [];
+            const skippedFiles = [];
             
             for (const [schemaName, schemaDefinition] of Object.entries(filteredSchemas)) {
+                // Skip simple types that don't need classes
+                if (this.isSimpleType(schemaDefinition)) {
+                    skippedFiles.push(schemaName);
+                    console.log(`⏭️  Skipped simple type: ${schemaName} (${schemaDefinition.type})`);
+                    continue;
+                }
+                
                 const csharpClass = this.generateCSharpClass(schemaName, schemaDefinition, schemas, options);
                 const fileName = `${schemaName}.cs`;
                 const filePath = path.join(outputDir, fileName);
@@ -61,15 +69,43 @@ class OpenApiToCSharpConverter {
             }
             
             // Generate summary file
-            this.generateSummaryFile(outputDir, generatedFiles, options);
+            this.generateSummaryFile(outputDir, generatedFiles, skippedFiles, options);
             
             console.log(`\n🎉 Successfully generated ${generatedFiles.length} C# classes in: ${outputDir}`);
-            return { outputDir, generatedFiles };
+            console.log(`⏭️  Skipped ${skippedFiles.length} simple types that don't need classes`);
+            return { outputDir, generatedFiles, skippedFiles };
             
         } catch (error) {
             console.error('❌ Error converting OpenAPI to C#:', error.message);
             throw error;
         }
+    }
+
+    isSimpleType(schema) {
+        // Check if this is a simple type that doesn't need a class
+        if (!schema) return false;
+        
+        // If it has properties, it's not a simple type
+        if (schema.properties && Object.keys(schema.properties).length > 0) {
+            return false;
+        }
+        
+        // If it's an enum, it should be generated as a C# enum (NOT skipped)
+        if (schema.enum && !schema.properties) {
+            return false; // Don't skip enums - they need C# enum classes
+        }
+        
+        // If it's just a primitive type without enum values
+        if (schema.type && ['string', 'integer', 'number', 'boolean'].includes(schema.type) && !schema.properties && !schema.enum) {
+            return true;
+        }
+        
+        // If it's an array of simple types (but not enums)
+        if (schema.type === 'array' && schema.items && schema.items.type && ['string', 'integer', 'number', 'boolean'].includes(schema.items.type) && !schema.items.enum) {
+            return true;
+        }
+        
+        return false;
     }
 
     filterSchemas(schemas, includeTypes, excludeTypes) {
@@ -125,7 +161,8 @@ class OpenApiToCSharpConverter {
             'using System;',
             'using System.Collections.Generic;',
             'using System.ComponentModel.DataAnnotations;',
-            'using Newtonsoft.Json;'
+            'using Newtonsoft.Json;',
+            'using Newtonsoft.Json.Converters;'
         ];
 
         let classContent = '';
@@ -133,6 +170,11 @@ class OpenApiToCSharpConverter {
         // Add file header
         classContent += usings.join('\n') + '\n\n';
         classContent += `namespace ${namespace}\n{\n`;
+        
+        // Check if this is an enum
+        if (schema.enum && !schema.properties) {
+            return this.generateEnumClass(className, schema, namespace);
+        }
         
         // Add class documentation
         if (schema.description) {
@@ -171,6 +213,93 @@ class OpenApiToCSharpConverter {
         return classContent;
     }
 
+    generateEnumClass(className, schema, namespace) {
+        let enumContent = '';
+        
+        // Add class documentation
+        if (schema.description) {
+            enumContent += `    /// <summary>\n`;
+            enumContent += `    /// ${schema.description}\n`;
+            enumContent += `    /// </summary>\n`;
+        }
+        
+        // Add enum declaration with JSON converter
+        enumContent += `    [JsonConverter(typeof(StringEnumConverter))]\n`;
+        enumContent += `    public enum ${className}\n    {\n`;
+        
+        // Generate enum values
+        if (schema.enum && Array.isArray(schema.enum)) {
+            const enumDescriptions = schema['x-enum-descriptions'] || {};
+            
+            schema.enum.forEach((value, index) => {
+                let enumValue = value;
+                let enumName = value;
+                
+                // Handle different value types
+                if (typeof value === 'string') {
+                    // Create a valid C# identifier from string values
+                    enumName = this.toValidEnumName(value);
+                } else if (typeof value === 'number') {
+                    // For numeric values, create a name like Value0, Value1, etc.
+                    enumName = `Value${value}`;
+                }
+                
+                // Add documentation comment if available
+                if (enumDescriptions[value]) {
+                    enumContent += `        /// <summary>\n`;
+                    enumContent += `        /// ${enumDescriptions[value]}\n`;
+                    enumContent += `        /// </summary>\n`;
+                }
+                
+                // Add enum member with attribute for JSON mapping
+                enumContent += `        [JsonProperty("${value}")]\n`;
+                
+                // For string enums, don't assign explicit integer values
+                // Let C# assign them automatically (0, 1, 2, etc.)
+                // The JsonProperty attribute handles the actual string mapping
+                if (typeof value === 'number') {
+                    // For numeric enum values, use the actual number
+                    enumContent += `        ${enumName} = ${value}`;
+                } else {
+                    // For string enum values, let C# auto-assign
+                    enumContent += `        ${enumName}`;
+                }
+                
+                // Add comma except for last item
+                if (index < schema.enum.length - 1) {
+                    enumContent += ',';
+                }
+                enumContent += '\n';
+            });
+        }
+        
+        enumContent += '    }\n';
+        
+        return enumContent;
+    }
+
+    toValidEnumName(value) {
+        // Convert string values to valid C# enum names
+        if (!value) return 'Unknown';
+        
+        let enumName = value.toString();
+        
+        // Replace invalid characters with underscores
+        enumName = enumName.replace(/[^a-zA-Z0-9_]/g, '_');
+        
+        // Ensure it starts with a letter or underscore
+        if (!/^[a-zA-Z_]/.test(enumName)) {
+            enumName = `Value_${enumName}`;
+        }
+        
+        // Convert to PascalCase
+        enumName = enumName.split('_')
+            .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+            .join('');
+        
+        return enumName || 'Unknown';
+    }
+
     generateProperty(propName, propSchema, requiredFields, allSchemas, parentClassName) {
         const isRequired = requiredFields.includes(propName);
         const csharpType = this.getCSharpType(propSchema, allSchemas, parentClassName, propName);
@@ -207,7 +336,7 @@ class OpenApiToCSharpConverter {
     }
 
     getCSharpType(schema, allSchemas, parentClassName, propName) {
-        // Handle $ref
+        // Handle $ref - this will resolve to the actual enum types
         if (schema.$ref) {
             return this.extractRefType(schema.$ref);
         }
@@ -231,9 +360,13 @@ class OpenApiToCSharpConverter {
             return this.formatTypeMap[schema.format];
         }
         
-        // Handle enum
+        // Handle inline enum (fallback - should prefer $ref when available)
         if (schema.enum) {
-            return 'string'; // Could be enhanced to generate actual enums
+            // If we have a parent class and prop name, try to generate enum type name
+            if (parentClassName && propName) {
+                return `${this.toPascalCase(propName)}Type`;
+            }
+            return 'string'; // Fallback to string for inline enums
         }
         
         // Handle primitive types
@@ -371,17 +504,21 @@ class OpenApiToCSharpConverter {
         }
     }
 
-    generateSummaryFile(outputDir, generatedFiles, options) {
+    generateSummaryFile(outputDir, generatedFiles, skippedFiles, options) {
         const summaryContent = `# Generated C# Classes
 
 Generated on: ${new Date().toISOString()}
 Source: OpenAPI specification
 Total classes: ${generatedFiles.length}
+Skipped simple types: ${skippedFiles ? skippedFiles.length : 0}
 
 ## Generated Files:
 ${generatedFiles.map(file => `- ${file}`).join('\n')}
 
-## Usage:
+${skippedFiles && skippedFiles.length > 0 ? `## Skipped Simple Types:
+${skippedFiles.map(type => `- ${type}`).join('\n')}
+
+` : ''}## Usage:
 Add these files to your C# project and install the required NuGet packages:
 - Newtonsoft.Json
 - System.ComponentModel.DataAnnotations

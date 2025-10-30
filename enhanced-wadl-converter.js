@@ -444,7 +444,12 @@ class EnhancedWadlConverter {
       
       // Look for simple type
       if (this.currentXsdDefinitions.simpleTypes[typeName]) {
-        return this.convertSimpleTypeToOpenApi(this.currentXsdDefinitions.simpleTypes[typeName]);
+        const simpleTypeDef = this.currentXsdDefinitions.simpleTypes[typeName];
+        // If it's an enum type, return a reference instead of inline definition
+        if (simpleTypeDef.restriction && simpleTypeDef.restriction.enumeration) {
+          return { $ref: `#/components/schemas/${typeName}` };
+        }
+        return this.convertSimpleTypeToOpenApi(simpleTypeDef);
       }
       
       // Look for element
@@ -578,6 +583,28 @@ class EnhancedWadlConverter {
     const schema = {
       type: 'string' // Default
     };
+    
+    // Extract documentation from annotations
+    if (simpleType.annotation && simpleType.annotation.documentation) {
+      const docs = Array.isArray(simpleType.annotation.documentation) 
+        ? simpleType.annotation.documentation 
+        : [simpleType.annotation.documentation];
+      
+      // Store enum documentation for later use
+      const enumDocs = {};
+      docs.forEach(doc => {
+        const docText = typeof doc === 'string' ? doc : doc['#text'] || doc;
+        // Parse documentation like 'A="Asia Pacific (AP)"'
+        const match = docText.match(/^([^=]+)="([^"]+)"/);
+        if (match) {
+          enumDocs[match[1]] = match[2];
+        }
+      });
+      
+      if (Object.keys(enumDocs).length > 0) {
+        schema['x-enum-descriptions'] = enumDocs;
+      }
+    }
     
     // Handle restrictions
     if (simpleType.restriction) {
