@@ -11,8 +11,10 @@
     "convert": "node wadl-to-postman-converter.js",
     "basic": "node wadl-to-postman-converter.js",
     "enhanced": "node enhanced-wadl-converter.js",
+    "csharp": "node openapi-to-csharp-converter.js",
     "help": "node wadl-to-postman-converter.js --help",
     "help:enhanced": "node enhanced-wadl-converter.js --help",
+    "help:csharp": "node openapi-to-csharp-converter.js --help",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [

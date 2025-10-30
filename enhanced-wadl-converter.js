@@ -172,7 +172,8 @@ class EnhancedWadlConverter {
     const definitions = {
       complexTypes: {},
       simpleTypes: {},
-      elements: {}
+      elements: {},
+      groups: {}
     };
     
     const extractFromSchema = (schemaNode) => {
@@ -216,6 +217,19 @@ class EnhancedWadlConverter {
           }
         });
       }
+      
+      // Extract groups
+      if (schemaNode.group) {
+        const groups = Array.isArray(schemaNode.group) 
+          ? schemaNode.group 
+          : [schemaNode.group];
+          
+        groups.forEach(group => {
+          if (group['@_name']) {
+            definitions.groups[group['@_name']] = group;
+          }
+        });
+      }
     };
     
     // Navigate XSD structure to find schema definitions
@@ -235,12 +249,14 @@ class EnhancedWadlConverter {
     
     const totalDefs = Object.keys(definitions.complexTypes).length + 
                      Object.keys(definitions.simpleTypes).length + 
-                     Object.keys(definitions.elements).length;
+                     Object.keys(definitions.elements).length +
+                     Object.keys(definitions.groups).length;
     
     this.log(`Extracted ${totalDefs} schema definitions:`, 'schema');
     this.log(`  - Complex Types: ${Object.keys(definitions.complexTypes).length}`, 'info');
     this.log(`  - Simple Types: ${Object.keys(definitions.simpleTypes).length}`, 'info');
     this.log(`  - Elements: ${Object.keys(definitions.elements).length}`, 'info');
+    this.log(`  - Groups: ${Object.keys(definitions.groups).length}`, 'info');
     
     return definitions;
   }
@@ -285,12 +301,14 @@ class EnhancedWadlConverter {
       properties: {}
     };
     
+
+    
     // Handle complexContent with extension
     if (complexType.complexContent && complexType.complexContent.extension) {
       const extension = complexType.complexContent.extension;
       
       // Process sequence in extension
-      if (extension.sequence && extension.sequence.element) {
+      if (extension.sequence) {
         this.processSequenceElements(extension.sequence, schema);
       }
       
@@ -301,12 +319,16 @@ class EnhancedWadlConverter {
       }
     }
     // Handle direct sequence elements
-    else if (complexType.sequence && complexType.sequence.element) {
+    else if (complexType.sequence) {
       this.processSequenceElements(complexType.sequence, schema);
     }
     // Handle choice elements
     else if (complexType.choice && complexType.choice.element) {
       this.processChoiceElements(complexType.choice, schema);
+    }
+    // Handle group references
+    else if (complexType.group) {
+      this.processGroupReference(complexType.group, schema);
     }
     
     return schema;
@@ -316,11 +338,29 @@ class EnhancedWadlConverter {
    * Process sequence elements and add to schema
    */
   processSequenceElements(sequence, schema) {
-    const elements = Array.isArray(sequence.element) 
-      ? sequence.element 
-      : [sequence.element];
-      
-    elements.forEach(element => {
+    // Handle group references in sequence
+    if (sequence.group) {
+      const groups = Array.isArray(sequence.group) ? sequence.group : [sequence.group];
+      groups.forEach(group => {
+        this.processGroupReference(group, schema);
+      });
+    }
+    
+    // Handle choice elements in sequence
+    if (sequence.choice) {
+      const choices = Array.isArray(sequence.choice) ? sequence.choice : [sequence.choice];
+      choices.forEach(choice => {
+        this.processChoiceElements(choice, schema);
+      });
+    }
+    
+    // Handle elements in sequence
+    if (sequence.element) {
+      const elements = Array.isArray(sequence.element) 
+        ? sequence.element 
+        : [sequence.element];
+        
+      elements.forEach(element => {
       const propName = element['@_name'] || element['@_ref'];
       if (propName) {
         // Handle element references (like ref="vsi:Status")
@@ -361,12 +401,13 @@ class EnhancedWadlConverter {
         schema.properties[elementName] = propertySchema;
         
         // Handle minOccurs/maxOccurs
-        if (element['@_minOccurs'] !== '0') {
+        if (element['@_minOccurs'] !== '0' && element['@_minOccurs'] !== 0) {
           if (!schema.required) schema.required = [];
           schema.required.push(elementName);
         }
       }
-    });
+      });
+    }
   }
 
   /**
@@ -420,6 +461,8 @@ class EnhancedWadlConverter {
    * Process choice elements and add to schema
    */
   processChoiceElements(choice, schema) {
+    if (!choice.element) return;
+    
     const elements = Array.isArray(choice.element) 
       ? choice.element 
       : [choice.element];
@@ -433,13 +476,99 @@ class EnhancedWadlConverter {
           elementName = propName.split(':')[1];
         }
         
-        schema.properties[elementName] = {
-          type: this.mapXsdTypeToOpenApi(element['@_type'] || 'string'),
-          description: element['@_documentation'] || undefined
-        };
-        // Choice elements are typically optional
+        const elementType = element['@_type'];
+        let propertySchema;
+        
+        // Simple type mapping to avoid infinite recursion in choices
+        if (elementType) {
+          const primitiveType = this.mapXsdTypeToOpenApi(elementType);
+          if (primitiveType === 'integer') {
+            propertySchema = { type: 'integer', example: 0, description: '(integer)' };
+          } else if (primitiveType === 'number') {
+            propertySchema = { type: 'number', example: 0, description: '(number)' };
+          } else if (primitiveType === 'boolean') {
+            propertySchema = { type: 'boolean', example: true, description: '(boolean)' };
+          } else {
+            propertySchema = { type: 'string', example: `${elementName.toLowerCase()}_value`, description: '(string)' };
+          }
+        } else {
+          // For element references, create a simple reference
+          propertySchema = { type: 'string', example: `${elementName.toLowerCase()}_value`, description: '(string)' };
+        }
+        
+        if (element['@_documentation']) {
+          propertySchema.description = element['@_documentation'];
+        }
+        
+        schema.properties[elementName] = propertySchema;
+        
+        // Choice elements are optional by nature (you choose one OR another, not both)
+        // Don't add to required array unless specifically marked as required
+        if (element['@_minOccurs'] && element['@_minOccurs'] !== '0' && element['@_minOccurs'] !== 0) {
+          if (!schema.required) schema.required = [];
+          schema.required.push(elementName);
+        }
       }
     });
+  }
+
+  /**
+   * Process group references and add to schema
+   */
+  processGroupReference(group, schema) {
+    // Check if the group reference itself is optional
+    const groupIsOptional = group['@_minOccurs'] === '0' || group['@_minOccurs'] === 0;
+    
+    // Handle group reference
+    if (group['@_ref']) {
+      const groupRef = group['@_ref'];
+      let groupName = groupRef.includes(':') ? groupRef.split(':')[1] : groupRef;
+      
+      // Look up group definition
+      if (this.currentXsdDefinitions && this.currentXsdDefinitions.groups[groupName]) {
+        const groupDef = this.currentXsdDefinitions.groups[groupName];
+        console.log(`Processing group reference: ${groupName} (optional: ${groupIsOptional})`);
+        
+        // Create a temporary schema to collect group elements
+        let tempSchema = { properties: {}, required: [] };
+        
+        // Process group contents (sequence, choice, etc.)
+        if (groupDef.sequence) {
+          this.processSequenceElements(groupDef.sequence, tempSchema);
+        } else if (groupDef.choice) {
+          this.processChoiceElements(groupDef.choice, tempSchema);
+        } else if (groupDef.all) {
+          // Handle 'all' groups similarly to sequence
+          this.processSequenceElements(groupDef.all, tempSchema);
+        }
+        
+        // If the group reference is optional, make all elements optional
+        if (groupIsOptional && tempSchema.required) {
+          console.log(`Making all elements in group ${groupName} optional due to minOccurs="0"`);
+          tempSchema.required = [];
+        }
+        
+        // Merge temp schema into main schema
+        Object.assign(schema.properties, tempSchema.properties);
+        if (tempSchema.required && tempSchema.required.length > 0) {
+          if (!schema.required) schema.required = [];
+          schema.required.push(...tempSchema.required);
+        }
+      } else {
+        console.warn(`Group definition not found: ${groupName}`);
+        // Add placeholder property to indicate missing group
+        schema.properties[`${groupName}Group`] = {
+          type: 'object',
+          description: `Group reference: ${groupRef} (definition not found)`
+        };
+      }
+    }
+    // Handle inline group definition (less common)
+    else if (group.sequence) {
+      this.processSequenceElements(group.sequence, schema);
+    } else if (group.choice) {
+      this.processChoiceElements(group.choice, schema);
+    }
   }
 
   /**

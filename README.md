@@ -1,10 +1,10 @@
-# WADL to Postman Converter
+# WADL to Postman Converter Suite
 
-Professional tools to convert Web Application Description Language (WADL) files to Postman collections with comprehensive XSD schema support.
+Professional tools to convert Web Application Description Language (WADL) files to Postman collections with comprehensive XSD schema support, plus C# class generation.
 
-## 🚀 Two Converters Available
+## 🚀 Three Converters Available
 
-This project provides **two different converters** to suit different needs:
+This project provides **three different converters** to suit different needs:
 
 ### 1. **Basic Converter** (`wadl-to-postman-converter.js`)
 
@@ -16,12 +16,21 @@ This project provides **two different converters** to suit different needs:
 
 ### 2. **Enhanced Converter** (`enhanced-wadl-converter.js`)
 
-- � **Advanced XSD Integration**: Full schema parsing and extraction
+- 🔬 **Advanced XSD Integration**: Full schema parsing and extraction
 - 📊 **Detailed Request Bodies**: Shows actual field names and data types
 - 🔄 **Form-Data Support**: Generates both JSON and form-data alternatives
 - 🎛️ **Recursive Schema Resolution**: Handles complex nested schemas
 - 📋 **Schema Validation**: Processes thousands of schema definitions
 - 🎯 **Best for**: Complex WADL files with XSD schemas and detailed API documentation
+
+### 3. **OpenAPI to C# Converter** (`openapi-to-csharp-converter.js`)
+
+- 🎯 **C# Class Generation**: Converts OpenAPI JSON to C# model classes
+- 🔍 **Selective Type Filtering**: Include/exclude specific types
+- 📁 **Organized Output**: Generates classes in subdirectories
+- 🏷️ **Smart Naming**: Converts to PascalCase with proper attributes
+- 📋 **Validation Attributes**: Includes Required, StringLength attributes
+- 🎯 **Best for**: Generating C# DTOs from OpenAPI specifications
 
 ## 📊 Feature Comparison
 
@@ -107,13 +116,49 @@ node wadl-to-postman-converter.js myapi.wadl --format openapi --output api-spec.
 node wadl-to-postman-converter.js --help
 ```
 
-### 📋 Available Scripts
+### � OpenAPI to C# Converter (C# Class Generation)
 
 ```bash
-npm start <wadl-file>    # Run enhanced converter (with XSD support)
-npm run convert          # Run basic converter with auto-detection
-npm run basic <wadl-file> # Run basic converter with specified file
-npm run help             # Show basic converter help
+# Quick conversion (all types)
+npm run csharp openapi-output.json
+
+# Convert specific types only
+node openapi-to-csharp-converter.js openapi.json --include User,Order,Product
+
+# List available types first
+node openapi-to-csharp-converter.js openapi.json --list-types
+
+# Custom namespace and output directory
+node openapi-to-csharp-converter.js openapi.json --namespace MyApp.Models --output ./src/Generated
+
+# Exclude unwanted types
+node openapi-to-csharp-converter.js openapi.json --exclude AdminUser,InternalConfig
+
+# Show help
+node openapi-to-csharp-converter.js --help
+```
+
+### 🔄 Complete Workflow Example
+
+```bash
+# 1. Convert WADL to OpenAPI
+npm run enhanced myservice.wadl --format openapi
+
+# 2. Generate C# classes from OpenAPI
+npm run csharp myservice-openapi.json --include User,Order --namespace MyApp.Models
+```
+
+### Available Scripts
+
+```bash
+npm start <wadl-file>         # Run enhanced converter (with XSD support)
+npm run convert               # Run basic converter with auto-detection
+npm run basic <wadl-file>     # Run basic converter with specified file
+npm run enhanced <wadl-file>  # Run enhanced converter explicitly
+npm run csharp <openapi-file> # Generate C# classes from OpenAPI JSON
+npm run help                  # Show basic converter help
+npm run help:enhanced         # Show enhanced converter help
+npm run help:csharp          # Show C# converter help
 ```
 
 ### Command Line Options

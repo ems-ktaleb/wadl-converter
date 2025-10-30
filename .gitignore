@@ -35,6 +35,10 @@ Thumbs.db
 # Output files (optional - you might want to commit these)
 *.postman_collection.json
 
+# Generated C# classes
+generated-csharp/
+*.cs
+
 # Logs
 logs
 *.log
