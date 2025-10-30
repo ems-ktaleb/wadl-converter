@@ -1,16 +1,58 @@
 # WADL to Postman Converter
 
-A professional tool to convert Web Application Description Language (WADL) files to Postman collections through OpenAPI 3.0 intermediate format.
+Professional tools to convert Web Application Description Language (WADL) files to Postman collections with comprehensive XSD schema support.
 
-## Features
+## 🚀 Two Converters Available
 
-- ✅ **Reliable Conversion**: Uses `api-spec-converter` for robust WADL to OpenAPI conversion
-- 🔧 **Command Line Interface**: Easy to use with command line arguments
-- 📁 **Auto-detection**: Automatically finds WADL files in the current directory
-- ⚙️ **Configurable**: Customizable output paths and collection names
-- 🚀 **Reusable**: Can be used programmatically or as a CLI tool
-- 📊 **Detailed Logging**: Comprehensive progress and error reporting
-- ⏱️ **Timeout Protection**: Prevents hanging during conversion
+This project provides **two different converters** to suit different needs:
+
+### 1. **Basic Converter** (`wadl-to-postman-converter.js`)
+
+- ✅ **Fast & Simple**: Quick conversion without XSD processing
+- 🎯 **Lightweight**: Minimal dependencies, smaller footprint
+- 📁 **Auto-detection**: Automatically finds WADL files
+- ⚡ **Reliable**: Uses proven `api-spec-converter` library
+- 🎯 **Best for**: Simple WADL files without complex schemas
+
+### 2. **Enhanced Converter** (`enhanced-wadl-converter.js`)
+
+- � **Advanced XSD Integration**: Full schema parsing and extraction
+- 📊 **Detailed Request Bodies**: Shows actual field names and data types
+- 🔄 **Form-Data Support**: Generates both JSON and form-data alternatives
+- 🎛️ **Recursive Schema Resolution**: Handles complex nested schemas
+- 📋 **Schema Validation**: Processes thousands of schema definitions
+- 🎯 **Best for**: Complex WADL files with XSD schemas and detailed API documentation
+
+## 📊 Feature Comparison
+
+| Feature                  | Basic Converter         | Enhanced Converter            |
+| ------------------------ | ----------------------- | ----------------------------- |
+| **Speed**                | ⚡ Fast                 | 🐌 Slower (schema processing) |
+| **XSD Schema Support**   | ❌ Basic                | ✅ Full integration           |
+| **Request Body Details** | ❌ Generic placeholders | ✅ Actual field names & types |
+| **Form-Data Generation** | ❌ JSON only            | ✅ Both JSON & form-data      |
+| **Schema References**    | ❌ Not resolved         | ✅ Fully resolved             |
+| **Memory Usage**         | � Low                   | 🟡 Higher                     |
+| **Dependencies**         | 💚 Minimal              | 🟡 More libraries             |
+| **Complexity**           | 💚 Simple               | 🟡 Advanced                   |
+
+## 🎯 When to Use Which?
+
+### Use **Basic Converter** when:
+
+- Your WADL files don't reference external XSD schemas
+- You need quick conversions for testing
+- You want minimal setup and dependencies
+- File size and performance are priorities
+- You're working with simple REST APIs
+
+### Use **Enhanced Converter** when:
+
+- Your WADL files reference XSD schemas (`.xsd` files)
+- You need detailed request/response body structures
+- You want both JSON and form-data request alternatives
+- You're documenting complex enterprise APIs
+- Schema accuracy is critical for your workflow
 
 ## Installation
 
@@ -20,11 +62,37 @@ npm install
 
 ## Usage
 
-### Command Line
+### 🚀 Quick Start
 
 ```bash
-# Basic usage - auto-detect WADL file
-npm run convert
+# Enhanced converter (recommended for XSD schemas)
+npm start myservice.wadl
+
+# Basic converter (fast & simple)
+npm run basic myservice.wadl
+```
+
+### 🔬 Enhanced Converter (Full XSD Support)
+
+```bash
+# Basic usage
+node enhanced-wadl-converter.js myservice.wadl
+
+# With custom output
+node enhanced-wadl-converter.js myservice.wadl --output my-collection.json
+
+# With custom name
+node enhanced-wadl-converter.js myservice.wadl --name "My API" --output api-collection.json
+
+# Show help
+node enhanced-wadl-converter.js --help
+```
+
+### ⚡ Basic Converter (Fast & Simple)
+
+```bash
+# Auto-detect WADL file
+node wadl-to-postman-converter.js
 
 # Specify input file
 node wadl-to-postman-converter.js myapi.wadl
@@ -32,24 +100,35 @@ node wadl-to-postman-converter.js myapi.wadl
 # Full options
 node wadl-to-postman-converter.js --input myapi.wadl --output my-collection.json --name "My API Collection"
 
+# Multiple output formats
+node wadl-to-postman-converter.js myapi.wadl --format openapi --output api-spec.json
+
 # Show help
-npm run help
+node wadl-to-postman-converter.js --help
 ```
 
-### Available Scripts
+### 📋 Available Scripts
 
 ```bash
-npm run start      # Run the converter (same as convert)
-npm run convert    # Run the converter with auto-detection
-npm run help       # Show help message
+npm start <wadl-file>    # Run enhanced converter (with XSD support)
+npm run convert          # Run basic converter with auto-detection
+npm run basic <wadl-file> # Run basic converter with specified file
+npm run help             # Show basic converter help
 ```
 
 ### Command Line Options
 
 - `--input, -i <file>`: Input WADL file path (required if multiple WADL files exist)
-- `--output, -o <file>`: Output collection file path (default: `api.postman_collection.json`)
-- `--name, -n <name>`: Collection name (default: derived from input filename)
+- `--output, -o <file>`: Output file path (default: based on format)
+- `--format, -f <format>`: Output format: `postman`, `openapi`, `json` (default: `postman`)
+- `--name, -n <name>`: Collection/API name (default: derived from input filename)
 - `--help, -h`: Show help message
+
+### Output Formats
+
+- **`postman`** (default): Postman Collection v2.1 JSON file for direct import into Postman
+- **`openapi`**: OpenAPI 3.0 specification JSON for use with Swagger UI, code generators, etc.
+- **`json`**: Raw WADL-to-JSON conversion containing the full conversion result
 
 ## Examples
 
@@ -63,14 +142,27 @@ npm run convert
 ### Specify Files
 
 ```bash
-# Convert specific WADL file
+# Convert specific WADL file to Postman collection
 node wadl-to-postman-converter.js --input your-api.wadl
+
+# Convert to OpenAPI 3.0 specification
+node wadl-to-postman-converter.js --input your-api.wadl --format openapi
+
+# Convert to raw JSON
+node wadl-to-postman-converter.js --input your-api.wadl --format json
 
 # Custom output location and name
 node wadl-to-postman-converter.js \
   --input your-api.wadl \
   --output collections/your-api-collection.json \
   --name "Your API Collection"
+
+# All options together
+node wadl-to-postman-converter.js \
+  --input your-api.wadl \
+  --format openapi \
+  --output api-spec.json \
+  --name "Your API Specification"
 ```
 
 ### Programmatic Usage
@@ -85,12 +177,32 @@ const converter = new WadlToPostmanConverter({
 
 async function convertMyWadl() {
   try {
-    const outputPath = await converter.convert(
+    // Convert to Postman collection (default)
+    const postmanPath = await converter.convert(
       "myapi.wadl",
       "output.json",
-      "My API Collection"
+      "My API Collection",
+      "postman"
     );
-    console.log("Collection created:", outputPath);
+    console.log("Collection created:", postmanPath);
+
+    // Convert to OpenAPI specification
+    const openApiPath = await converter.convert(
+      "myapi.wadl",
+      "api-spec.json",
+      "My API",
+      "openapi"
+    );
+    console.log("OpenAPI spec created:", openApiPath);
+
+    // Convert to raw JSON
+    const jsonPath = await converter.convert(
+      "myapi.wadl",
+      "wadl-data.json",
+      "My API",
+      "json"
+    );
+    console.log("JSON data created:", jsonPath);
   } catch (error) {
     console.error("Conversion failed:", error.message);
   }

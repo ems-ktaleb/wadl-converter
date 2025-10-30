@@ -1,15 +1,18 @@
 {
   "name": "wadl-to-postman-converter",
-  "version": "1.0.0",
-  "description": "Professional tool to convert WADL (Web Application Description Language) files to Postman collections via OpenAPI 3.0",
-  "main": "wadl-to-postman-converter.js",
+  "version": "2.0.0",
+  "description": "Professional tool to convert WADL files to Postman collections with full XSD schema integration",
+  "main": "enhanced-wadl-converter.js",
   "bin": {
-    "wadl-to-postman": "./wadl-to-postman-converter.js"
+    "wadl-to-postman": "./enhanced-wadl-converter.js"
   },
   "scripts": {
-    "start": "node wadl-to-postman-converter.js",
+    "start": "node enhanced-wadl-converter.js",
     "convert": "node wadl-to-postman-converter.js",
+    "basic": "node wadl-to-postman-converter.js",
+    "enhanced": "node enhanced-wadl-converter.js",
     "help": "node wadl-to-postman-converter.js --help",
+    "help:enhanced": "node enhanced-wadl-converter.js --help",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
@@ -27,6 +30,7 @@
   "license": "ISC",
   "dependencies": {
     "api-spec-converter": "^2.12.0",
+    "fast-xml-parser": "^5.3.0",
     "openapi-to-postmanv2": "^5.3.3"
   },
   "engines": {

@@ -11,8 +11,9 @@
  *   
  * Options:
  *   --input, -i     Input WADL file path (default: looks for *.wadl files)
- *   --output, -o    Output collection file path (default: api.postman_collection.json)
- *   --name, -n      Collection name (default: derived from input filename)
+ *   --output, -o    Output file path (default: based on format)
+ *   --format, -f    Output format: postman, openapi, json (default: postman)
+ *   --name, -n      Collection/API name (default: derived from input filename)
  *   --help, -h      Show this help message
  * 
  * @author WADL Converter Tool
@@ -150,7 +151,7 @@ class WadlToPostmanConverter {
   /**
    * Main conversion method
    */
-  async convert(inputPath, outputPath, collectionName) {
+  async convert(inputPath, outputPath, collectionName, format = 'postman') {
     try {
       this.log('Starting WADL to Postman collection conversion...', 'progress');
       
@@ -166,17 +167,42 @@ class WadlToPostmanConverter {
       const openApiResult = await this.convertWadlToOpenApi(resolvedInputPath);
       this.log('WADL successfully converted to OpenAPI', 'success');
 
-      // Convert OpenAPI to Postman
-      this.log('Converting OpenAPI to Postman collection...', 'progress');
-      const postmanCollection = await this.convertOpenApiToPostman(openApiResult, collectionName);
-      this.log('OpenAPI successfully converted to Postman collection', 'success');
+      let outputData;
+      let outputDescription;
+
+      if (format === 'openapi') {
+        // Output OpenAPI JSON
+        outputData = openApiResult.spec;
+        outputDescription = 'OpenAPI 3.0 specification';
+        this.log('Preparing OpenAPI output...', 'progress');
+        
+      } else if (format === 'json') {
+        // Output raw WADL-to-JSON conversion  
+        outputData = openApiResult;
+        outputDescription = 'WADL JSON representation';
+        this.log('Preparing JSON output...', 'progress');
+        
+      } else {
+        // Default: Convert OpenAPI to Postman
+        this.log('Converting OpenAPI to Postman collection...', 'progress');
+        const postmanCollection = await this.convertOpenApiToPostman(openApiResult, collectionName);
+        this.log('OpenAPI successfully converted to Postman collection', 'success');
+        
+        outputData = postmanCollection;
+        outputDescription = 'Postman collection';
+      }
 
       // Write output file
       const resolvedOutputPath = path.resolve(outputPath);
-      fs.writeFileSync(resolvedOutputPath, JSON.stringify(postmanCollection, null, 2), 'utf8');
+      fs.writeFileSync(resolvedOutputPath, JSON.stringify(outputData, null, 2), 'utf8');
       
-      this.log(`Postman collection saved: ${resolvedOutputPath}`, 'success');
-      this.log(`Collection contains ${this.countRequests(postmanCollection)} requests`, 'info');
+      this.log(`${outputDescription} saved: ${resolvedOutputPath}`, 'success');
+      
+      if (format === 'postman') {
+        this.log(`Collection contains ${this.countRequests(outputData)} requests`, 'info');
+      } else {
+        this.log(`Output format: ${format}`, 'info');
+      }
       
       return resolvedOutputPath;
 
@@ -210,7 +236,8 @@ function parseArguments() {
   const args = process.argv.slice(2);
   const options = {
     input: null,
-    output: 'api.postman_collection.json',
+    output: null,
+    format: 'postman',
     name: null,
     help: false
   };
@@ -228,6 +255,11 @@ function parseArguments() {
       case '--output':
       case '-o':
         options.output = nextArg;
+        i++;
+        break;
+      case '--format':
+      case '-f':
+        options.format = nextArg;
         i++;
         break;
       case '--name':
@@ -255,21 +287,29 @@ function parseArguments() {
  */
 function showHelp() {
   console.log(`
-WADL to Postman Collection Converter
+WADL to Postman/JSON Converter
 
 Usage:
   node wadl-to-postman-converter.js [options]
 
 Options:
   --input, -i <file>     Input WADL file path (required)
-  --output, -o <file>    Output collection file path (default: api.postman_collection.json)
-  --name, -n <name>      Collection name (default: derived from input filename)
+  --output, -o <file>    Output file path (default: based on format)
+  --format, -f <format>  Output format: postman, openapi, json (default: postman)
+  --name, -n <name>      Collection/API name (default: derived from input filename)
   --help, -h             Show this help message
+
+Formats:
+  postman                Postman Collection v2.1 (default)
+  openapi                OpenAPI 3.0 JSON specification
+  json                   Raw WADL-to-JSON conversion
 
 Examples:
   node wadl-to-postman-converter.js myapi.wadl
   node wadl-to-postman-converter.js -i myapi.wadl -o my-collection.json
   node wadl-to-postman-converter.js --input myapi.wadl --name "My API Collection"
+  node wadl-to-postman-converter.js -i myapi.wadl -f openapi -o api-spec.json
+  node wadl-to-postman-converter.js -i myapi.wadl -f json -o wadl-data.json
 `);
 }
 
@@ -287,6 +327,12 @@ async function main() {
   try {
     const converter = new WadlToPostmanConverter();
 
+    // Validate format
+    const validFormats = ['postman', 'openapi', 'json'];
+    if (!validFormats.includes(options.format)) {
+      throw new Error(`Invalid format: ${options.format}. Valid formats are: ${validFormats.join(', ')}`);
+    }
+
     // Auto-detect input file if not provided
     if (!options.input) {
       const wadlFiles = converter.findWadlFiles();
@@ -300,17 +346,41 @@ async function main() {
       }
     }
 
-    // Generate collection name from filename if not provided
+    // Set default output file based on format if not provided
+    if (!options.output) {
+      const baseName = path.basename(options.input, path.extname(options.input));
+      switch (options.format) {
+        case 'postman':
+          options.output = `${baseName}.postman_collection.json`;
+          break;
+        case 'openapi':
+          options.output = `${baseName}.openapi.json`;
+          break;
+        case 'json':
+          options.output = `${baseName}.json`;
+          break;
+      }
+    }
+
+    // Generate collection/API name from filename if not provided
     if (!options.name) {
-      options.name = path.basename(options.input, path.extname(options.input)) + ' API';
+      const formatName = options.format === 'postman' ? ' Collection' : ' API';
+      options.name = path.basename(options.input, path.extname(options.input)) + formatName;
     }
 
     // Perform conversion
-    const outputPath = await converter.convert(options.input, options.output, options.name);
+    const outputPath = await converter.convert(options.input, options.output, options.name, options.format);
     
     console.log(`\n🎉 Conversion completed successfully!`);
-    console.log(`� Output: ${outputPath}`);
-    console.log(`📊 You can now import this collection into Postman.`);
+    console.log(`📁 Output: ${outputPath}`);
+    
+    if (options.format === 'postman') {
+      console.log(`📊 You can now import this collection into Postman.`);
+    } else if (options.format === 'openapi') {
+      console.log(`📊 You can use this OpenAPI specification with Swagger UI, code generators, or other tools.`);
+    } else {
+      console.log(`📊 JSON representation of your WADL file has been created.`);
+    }
 
   } catch (error) {
     console.error(`\n❌ Error: ${error.message}`);
